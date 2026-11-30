@@ -1,6 +1,5 @@
 package com.tealium;
 
-import com.tealium.Tealium.DispatchCallback;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -24,9 +23,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
-import java.net.URL;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -71,19 +69,19 @@ public class CollectDispatcherConnectionTests {
     public void test204IsSuccess() throws Exception {
         server.enqueue(new MockResponse.Builder().code(204).build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertTrue(result.success);
-        assertNull(result.error);
+        assertTrue(result.isSuccess());
+        assertNull(result.getError());
     }
 
     @Test
     public void test200WithXErrorIsFailure() throws Exception {
         server.enqueue(successResponse().addHeader("x-error", "invalid payload").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertFalse(result.success);
+        assertFalse(result.isSuccess());
         assertFailedRequest(result);
     }
 
@@ -97,12 +95,12 @@ public class CollectDispatcherConnectionTests {
         server.enqueue(successResponse().build());
         CollectDispatcher collect = newDispatcher(3000);
 
-        Result redirected = dispatch(collect);
-        Result next = dispatch(collect);
+        RecordingDispatchCallback redirected = dispatch(collect);
+        RecordingDispatchCallback next = dispatch(collect);
 
-        assertFalse(redirected.success);
+        assertFalse(redirected.isSuccess());
         assertFailedRequest(redirected);
-        assertTrue(next.success);
+        assertTrue(next.isSuccess());
 
         RecordedRequest first = takeRequest();
         RecordedRequest second = takeRequest();
@@ -126,10 +124,10 @@ public class CollectDispatcherConnectionTests {
         CollectDispatcher collect = newDispatcher(3000);
 
         for (int i = 0; i < 20; i++) {
-            assertTrue("success " + i, dispatch(collect).success);
+            assertTrue("success " + i, dispatch(collect).isSuccess());
         }
         for (int i = 0; i < 20; i++) {
-            assertFalse("failure " + i, dispatch(collect).success);
+            assertFalse("failure " + i, dispatch(collect).isSuccess());
         }
 
         int connectionIndex = takeRequest().getConnectionIndex();
@@ -146,7 +144,7 @@ public class CollectDispatcherConnectionTests {
             server.enqueue(failureResponse(SMALL_BODY_SIZE));
         }
         for (int i = 0; i < BURST_SIZE; i++) {
-            assertFalse(dispatch(collect).success);
+            assertFalse(dispatch(collect).isSuccess());
         }
         assertAtMostOneConnectionOpen("500 with a body under 8 KB");
 
@@ -154,7 +152,7 @@ public class CollectDispatcherConnectionTests {
             server.enqueue(failureResponse(LARGE_BODY_SIZE));
         }
         for (int i = 0; i < BURST_SIZE; i++) {
-            assertFalse(dispatch(collect).success);
+            assertFalse(dispatch(collect).isSuccess());
         }
         assertAtMostOneConnectionOpen("500 with a body over 8 KB");
 
@@ -165,7 +163,7 @@ public class CollectDispatcherConnectionTests {
         }
         CollectDispatcher timingOut = newDispatcher(SHORT_READ_TIMEOUT);
         for (int i = 0; i < BURST_SIZE; i++) {
-            assertFalse(dispatch(timingOut).success);
+            assertFalse(dispatch(timingOut).isSuccess());
         }
         assertAtMostOneConnectionOpen("read timeout");
     }
@@ -182,8 +180,8 @@ public class CollectDispatcherConnectionTests {
         server.enqueue(successResponse().build());
         CollectDispatcher collect = newDispatcher(3000);
 
-        assertTrue(dispatch(collect).success);
-        assertTrue(dispatch(collect).success);
+        assertTrue(dispatch(collect).isSuccess());
+        assertTrue(dispatch(collect).isSuccess());
 
         assertNotEquals(takeRequest().getConnectionIndex(), takeRequest().getConnectionIndex());
         assertTrue(logged().contains("Could not read the response body"));
@@ -200,8 +198,8 @@ public class CollectDispatcherConnectionTests {
         server.enqueue(successResponse().build());
         CollectDispatcher collect = newDispatcher(SHORT_READ_TIMEOUT);
 
-        assertTrue(dispatch(collect).success);
-        assertTrue(dispatch(collect).success);
+        assertTrue(dispatch(collect).isSuccess());
+        assertTrue(dispatch(collect).isSuccess());
 
         assertNotEquals(takeRequest().getConnectionIndex(), takeRequest().getConnectionIndex());
         assertTrue(logged().contains("Could not read the response body"));
@@ -217,13 +215,13 @@ public class CollectDispatcherConnectionTests {
         server.enqueue(successResponse().build());
         CollectDispatcher collect = newDispatcher(3000);
 
-        Result result = dispatch(collect);
-        assertTrue(dispatch(collect).success);
+        RecordingDispatchCallback result = dispatch(collect);
+        assertTrue(dispatch(collect).isSuccess());
 
-        assertFalse(result.success);
+        assertFalse(result.isSuccess());
         assertFailedRequest(result);
-        assertTrue(result.error, result.error.contains("; body: "));
-        assertTrue(result.error, result.error.contains("x"));
+        assertTrue(result.getError(), result.getError().contains("; body: "));
+        assertTrue(result.getError(), result.getError().contains("x"));
         assertNotEquals(takeRequest().getConnectionIndex(), takeRequest().getConnectionIndex());
     }
 
@@ -233,46 +231,46 @@ public class CollectDispatcherConnectionTests {
     public void test400WithShortBodyProducesPinnedErrorMessage() throws Exception {
         server.enqueue(new MockResponse.Builder().code(400).body("bad request").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertEquals("com.tealium.FailedRequestException: Response code 400; body: bad request", result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 400; body: bad request", result.getError());
     }
 
     @Test
     public void test404WithShortBodyProducesPinnedErrorMessage() throws Exception {
         server.enqueue(new MockResponse.Builder().code(404).body("not found").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertEquals("com.tealium.FailedRequestException: Response code 404; body: not found", result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 404; body: not found", result.getError());
     }
 
     @Test
     public void test429WithShortBodyProducesPinnedErrorMessage() throws Exception {
         server.enqueue(new MockResponse.Builder().code(429).body("too many requests").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertEquals("com.tealium.FailedRequestException: Response code 429; body: too many requests", result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 429; body: too many requests", result.getError());
     }
 
     @Test
     public void test500WithShortBodyProducesPinnedErrorMessage() throws Exception {
         server.enqueue(new MockResponse.Builder().code(500).body("internal error").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertEquals("com.tealium.FailedRequestException: Response code 500; body: internal error", result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 500; body: internal error", result.getError());
     }
 
     @Test
     public void test200WithXErrorAndNoBodyProducesPinnedErrorMessage() throws Exception {
         server.enqueue(successResponse().addHeader("x-error", "invalid account").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
         assertEquals("com.tealium.FailedRequestException: Response code 200; x-error: invalid account",
-                result.error);
+                result.getError());
     }
 
     @Test
@@ -283,11 +281,11 @@ public class CollectDispatcherConnectionTests {
                 .body("rejected")
                 .build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
         assertEquals(
                 "com.tealium.FailedRequestException: Response code 200; x-error: invalid account; body: rejected",
-                result.error);
+                result.getError());
     }
 
     @Test
@@ -298,19 +296,19 @@ public class CollectDispatcherConnectionTests {
                 .addHeaderLenient("x-error", "invalid\u0007account\u001Bend")
                 .build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
         assertEquals("com.tealium.FailedRequestException: Response code 200; x-error: invalid account end",
-                result.error);
+                result.getError());
     }
 
     @Test
     public void test500WithEmptyBodyOmitsBodyPartOfErrorMessage() throws Exception {
         server.enqueue(new MockResponse.Builder().code(500).body("").build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertEquals("com.tealium.FailedRequestException: Response code 500", result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 500", result.getError());
     }
 
     @Test
@@ -323,11 +321,11 @@ public class CollectDispatcherConnectionTests {
         // 100 * "ab" + a line break collapses to 300 chars, well over the 256 char cut
         server.enqueue(new MockResponse.Builder().code(500).body(longBody.toString()).build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
         String collapsed = longBody.toString().replace("\r\n", " ").replace("\r", " ").replace("\n", " ");
         String expectedBody = collapsed.substring(0, 256) + "…";
-        assertEquals("com.tealium.FailedRequestException: Response code 500; body: " + expectedBody, result.error);
+        assertEquals("com.tealium.FailedRequestException: Response code 500; body: " + expectedBody, result.getError());
     }
 
     // NO RETRIES
@@ -340,10 +338,10 @@ public class CollectDispatcherConnectionTests {
         // a resent POST would get this response, making the dispatch succeed
         server.enqueue(successResponse().build());
 
-        Result result = dispatch(newDispatcher(3000));
+        RecordingDispatchCallback result = dispatch(newDispatcher(3000));
 
-        assertFalse(result.success);
-        assertTrue(result.error, result.error.startsWith(FailedConnectionException.class.getName()));
+        assertFalse(result.isSuccess());
+        assertTrue(result.getError(), result.getError().startsWith(FailedConnectionException.class.getName()));
         assertEquals("POST", takeRequest().getMethod());
         assertNull(server.takeRequest(500, TimeUnit.MILLISECONDS));
         assertEquals(1, server.getRequestCount());
@@ -407,25 +405,20 @@ public class CollectDispatcherConnectionTests {
                 readTimeout);
     }
 
-    private static Result dispatch(CollectDispatcher collect) throws CollectDispatchException {
-        final Result result = new Result();
-        DispatchCallback callback = (success, info, error) -> {
-            result.success = success;
-            result.info = info;
-            result.error = error;
-        };
-        collect.dispatch(new Udo(), callback);
-        assertNotNull("callback wasn't called", result.info);
+    private static RecordingDispatchCallback dispatch(CollectDispatcher collect) throws CollectDispatchException {
+        RecordingDispatchCallback result = new RecordingDispatchCallback();
+        collect.dispatch(new Udo(), result);
+        assertEquals("callback calls", 1, result.getCallCount());
         return result;
     }
 
     /**
      * The dispatch failed after an HTTP response was received, rather than because of a connection failure.
      */
-    private static void assertFailedRequest(Result result) {
-        assertNotNull(result.error);
-        assertTrue(result.error, result.error.startsWith(FailedRequestException.class.getName()));
-        assertNotNull(result.info.get(DataManager.InfoKey.RESPONSE_HEADERS));
+    private static void assertFailedRequest(RecordingDispatchCallback result) {
+        assertNotNull(result.getError());
+        assertTrue(result.getError(), result.getError().startsWith(FailedRequestException.class.getName()));
+        assertNotNull(result.getInfo().get(DataManager.InfoKey.RESPONSE_HEADERS));
     }
 
     private void assertAtMostOneConnectionOpen(String burst) throws InterruptedException {
@@ -465,12 +458,6 @@ public class CollectDispatcherConnectionTests {
         return new String(log.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private static final class Result {
-        boolean success;
-        Map<String, Object> info;
-        String error;
-    }
-
     /**
      * A minimal {@code HttpURLConnection} fake for driving {@link CollectDispatcher#releaseConnection} directly,
      * without a real connection. {@code bodyIsError} picks whether the body comes back from
@@ -483,7 +470,7 @@ public class CollectDispatcherConnectionTests {
         boolean disconnected;
 
         FakeHttpURLConnection(InputStream body, boolean bodyIsError) throws Exception {
-            super(new URL("http://localhost/"));
+            super(URI.create("http://localhost/").toURL());
             this.body = body;
             this.bodyIsError = bodyIsError;
         }
@@ -619,7 +606,7 @@ public class CollectDispatcherConnectionTests {
         private final class CountingServerSocket extends ServerSocket {
 
             CountingServerSocket() throws IOException {
-                super();
+                // declares the IOException thrown by ServerSocket()
             }
 
             @Override

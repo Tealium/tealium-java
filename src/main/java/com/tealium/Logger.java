@@ -22,7 +22,6 @@ final class Logger {
     }
 
     Logger(LogLevel level, PrintStream out) {
-        super();
         this.level = level;
         this.out = out;
     }

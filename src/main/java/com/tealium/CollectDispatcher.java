@@ -7,6 +7,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.ProtocolException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -76,7 +78,6 @@ final class CollectDispatcher {
      *            limit, applies instead.
      */
     public CollectDispatcher(String endpoint, LibraryContext context, int timeout, Integer connectTimeout) {
-        super();
         this.endpoint = endpoint;
         this.logger = context.getLogger();
         this.timeout = timeout;
@@ -134,6 +135,26 @@ final class CollectDispatcher {
     }
 
     /**
+     * Converts the endpoint to a {@code URL} through {@code URI}, since the {@code URL(String)} constructor is
+     * deprecated from JDK 20. {@code URI} reports bad input as {@code URISyntaxException} or
+     * {@code IllegalArgumentException}; both are rethrown as {@code MalformedURLException}, so callers see the same
+     * failure the {@code URL(String)} constructor would have given them.
+     *
+     * @param endpoint The endpoint to convert
+     * @return The endpoint as a URL
+     * @throws MalformedURLException if the endpoint isn't a valid absolute URL
+     */
+    static URL toUrl(String endpoint) throws MalformedURLException {
+        try {
+            return new URI(endpoint).toURL();
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            MalformedURLException malformed = new MalformedURLException(e.getMessage());
+            malformed.initCause(e);
+            throw malformed;
+        }
+    }
+
+    /**
      * Create and return a new HttpURLConnection for making a collect call, calling the callback if the connection
      * can't be created for some reason.
      *
@@ -147,7 +168,7 @@ final class CollectDispatcher {
         HttpURLConnection connection;
 
         try {
-            URL url = new URL(this.endpoint);
+            URL url = toUrl(this.endpoint);
 
             connection = (HttpURLConnection) url.openConnection();
 
