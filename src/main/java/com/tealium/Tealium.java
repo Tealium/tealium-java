@@ -306,6 +306,7 @@ public final class Tealium {
      *            Optional map of additional data to pass with call. Values
      *            should be Strings or Array of Strings.
      */
+    @Deprecated
     public void track(String eventTitle, Map<String, ?> eventData) {
         track(eventTitle, eventData == null ? null : new Udo(eventData), null);
     }
@@ -340,6 +341,7 @@ public final class Tealium {
      * @param callback
      *            Optional {@link Tealium.DispatchCallback} to notify of the dispatch result, may be null.
      */
+    @Deprecated
     public void track(String eventTitle, Map<String, ?> eventData, Tealium.DispatchCallback callback) {
 
         track(eventTitle, eventData == null ? null : new Udo(eventData), callback);
@@ -362,6 +364,7 @@ public final class Tealium {
     public void track(String eventType, String eventTitle, Udo eventData, Tealium.DispatchCallback callback) {
 
         Udo payloadData = new Udo(this.dataManager.getPersistentData());
+        putConfigKeys(payloadData);
 
         if (eventType == null) {
             eventType = EventType.ACTIVITY;
@@ -373,11 +376,7 @@ public final class Tealium {
             payloadData.put(Key.EVENT_NAME, eventTitle);
             payloadData.put(Key.TEALIUM_EVENT, eventTitle);
         }
-        
-        if (this.getDatasource() != null) {
-        	payloadData.put(Key.TEALIUM_DATASOURCE, this.getDatasource());
-        }
-        
+
         payloadData.putAll(this.dataManager.getVolatileData());
 
         if (eventData != null) {
@@ -408,6 +407,7 @@ public final class Tealium {
      * @param callback
      *            Optional {@link Tealium.DispatchCallback} to notify of the dispatch result, may be null.
      */
+    @Deprecated
     public void track(String eventType, String eventTitle, Map<String, ?> eventData, Tealium.DispatchCallback callback) {
         this.track(eventType, eventTitle, eventData == null ? null : new Udo(eventData), callback);
     }
@@ -416,8 +416,31 @@ public final class Tealium {
     // PRIVATE
     // =========================================================================
 
+    /**
+     * Overwrites the config keys in the payload with this instance's configuration, so a value persisted by an
+     * earlier run or SDK version is never sent. Environment and datasource are removed when they aren't
+     * configured. The persisted data itself is left untouched.
+     *
+     * @param payloadData The payload, already holding a copy of the persisted data
+     */
+    private void putConfigKeys(Udo payloadData) {
+        payloadData.put(Key.TEALIUM_ACCOUNT, this.libraryContext.getAccount());
+        payloadData.put(Key.TEALIUM_PROFILE, this.libraryContext.getProfile());
+        putOrRemove(payloadData, Key.TEALIUM_ENVIRONMENT, this.libraryContext.getEnvironment());
+        putOrRemove(payloadData, Key.TEALIUM_DATASOURCE, this.libraryContext.getDatasource());
+        payloadData.put(Key.TEALIUM_LIBRARY_NAME, LibraryContext.name);
+        payloadData.put(Key.TEALIUM_LIBRARY_VERSION, LibraryContext.version);
+    }
+
+    private static void putOrRemove(Udo payloadData, String key, String value) {
+        if (value == null) {
+            payloadData.remove(key);
+        } else {
+            payloadData.put(key, value);
+        }
+    }
+
     private Tealium(LibraryContext libraryContext, CollectDispatcher collectDispatcher, PersistentUdo persistentData) {
-        super();
         this.libraryContext = libraryContext;
         this.dataManager = new DataManager(this.libraryContext, persistentData);
         this.collectDispatcher = collectDispatcher;

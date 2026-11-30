@@ -10,6 +10,7 @@ import java.util.Locale;
  * @author Jason Koo, Chad Hartman, Karen Tamayo, Merritt Tidwell, Chris Anderberg
  */
 class LibraryContext {
+    public static final String name = "java";
     public static final String version = BuildConfig.VERSION;
 
     private final String account;
@@ -19,7 +20,6 @@ class LibraryContext {
     private final Logger logger;
 
     LibraryContext(String account, String profile, String environment, String datasource, Logger logger) {
-        super();
         this.account = account;
         this.profile = profile;
         this.environment = environment;

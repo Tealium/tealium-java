@@ -31,7 +31,6 @@ public final class DataManager {
      * @param persistentData The persistent udo store to read from and write to.
      */
     DataManager(LibraryContext libraryContext, PersistentUdo persistentData) {
-        super();
         this.libraryContext = libraryContext;
         this.sessionId = getTimestampInMilliseconds();
         this.randomGenerator = new SecureRandom();
@@ -119,7 +118,7 @@ public final class DataManager {
 
     private Udo createNewPersistentData() {
         Udo data = new Udo();
-        data.put(Key.TEALIUM_LIBRARY_NAME, "java");
+        data.put(Key.TEALIUM_LIBRARY_NAME, LibraryContext.name);
         data.put(Key.TEALIUM_LIBRARY_VERSION, LibraryContext.version);
         data.put(Key.TEALIUM_ACCOUNT, this.libraryContext.getAccount());
         data.put(Key.TEALIUM_PROFILE, this.libraryContext.getProfile());

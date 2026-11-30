@@ -1,7 +1,6 @@
 package com.tealium;
 
 import com.fasterxml.jackson.jr.ob.JSON;
-import com.tealium.Tealium.DispatchCallback;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -10,10 +9,10 @@ import org.junit.Before;
 import org.junit.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.MalformedURLException;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -44,6 +43,39 @@ public class CollectDispatcherTests {
         new CollectDispatcher(server.url("/event").toString(), TestLibraryContext.newInstance(), 3000);
     }
 
+    // MALFORMED ENDPOINT TESTS
+
+    @Test
+    public void testEndpointWithSpaceFailsAsMalformedUrl() {
+        assertMalformedEndpointFails("http://local host/event");
+    }
+
+    @Test
+    public void testRelativeEndpointFailsAsMalformedUrl() {
+        assertMalformedEndpointFails("/event");
+    }
+
+    @Test
+    public void testEndpointWithUnknownSchemeFailsAsMalformedUrl() {
+        assertMalformedEndpointFails("foo://localhost/event");
+    }
+
+    private void assertMalformedEndpointFails(String endpoint) {
+        CollectDispatcher collect = new CollectDispatcher(endpoint, TestLibraryContext.newInstance(), 3000);
+
+        RecordingDispatchCallback callback = new RecordingDispatchCallback();
+
+        CollectDispatchException thrown = assertThrows(CollectDispatchException.class,
+                () -> collect.dispatch(new Udo(), callback));
+
+        assertTrue(thrown.getCause() instanceof MalformedURLException);
+        assertEquals(1, callback.getCallCount());
+        assertFalse(callback.isSuccess());
+        assertEquals("com.tealium.CollectDispatchException: Dispatch failed because connection url is malformed",
+                callback.getError());
+        assertEquals(0, server.getRequestCount());
+    }
+
     // DISPATCH TESTS
     @Test
     public void testSuccessfulDispatch() throws Exception {
@@ -52,12 +84,7 @@ public class CollectDispatcherTests {
         CollectDispatcher collect = new CollectDispatcher(server.url("/event").toString(),
                 TestLibraryContext.newInstance(), 3000);
 
-        final CountDownLatch barrier = new CountDownLatch(1);
-
-        DispatchCallback callBack = (success, info, error) -> {
-            assertTrue(success);
-            barrier.countDown();
-        };
+        RecordingDispatchCallback callback = new RecordingDispatchCallback();
 
         Udo data = new Udo();
         data.put("autotracked", "false");
@@ -65,9 +92,10 @@ public class CollectDispatcherTests {
         data.put("tealium_profile", "demo");
         data.put("tealium_visitor_id", "612040730c8c11e6b4cbtest329f41b7");
         data.put("tealium_vid", "612040730c8c11e6b4cbtest329f41b7");
-        collect.dispatch(data, callBack);
+        collect.dispatch(data, callback);
 
-        assertTrue(barrier.await(5, TimeUnit.SECONDS));
+        assertEquals(1, callback.getCallCount());
+        assertTrue(callback.isSuccess());
 
         RecordedRequest recordedRequest = server.takeRequest(5, TimeUnit.SECONDS);
         assertNotNull(recordedRequest);
@@ -88,16 +116,12 @@ public class CollectDispatcherTests {
         CollectDispatcher collect = new CollectDispatcher(server.url("/event").toString(),
                 TestLibraryContext.newInstance(), 3000);
 
-        final CountDownLatch barrier = new CountDownLatch(1);
+        RecordingDispatchCallback callback = new RecordingDispatchCallback();
 
-        DispatchCallback callBack = (success, info, error) -> {
-            assertFalse(success);
-            barrier.countDown();
-        };
+        collect.dispatch(new Udo(), callback);
 
-        collect.dispatch(new Udo(), callBack);
-
-        assertTrue(barrier.await(5, TimeUnit.SECONDS));
+        assertEquals(1, callback.getCallCount());
+        assertFalse(callback.isSuccess());
     }
 
     @Test
@@ -111,22 +135,17 @@ public class CollectDispatcherTests {
         CollectDispatcher collect = new CollectDispatcher(server.url("/event").toString(),
                 TestLibraryContext.newInstance(), 200);
 
-        final boolean[] successHolder = new boolean[1];
-        final String[] errorHolder = new String[1];
-
-        DispatchCallback callBack = (success, info, error) -> {
-            successHolder[0] = success;
-            errorHolder[0] = error;
-        };
+        RecordingDispatchCallback callback = new RecordingDispatchCallback();
 
         long start = System.nanoTime();
-        collect.dispatch(new Udo(), callBack);
+        collect.dispatch(new Udo(), callback);
         long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
-        assertFalse(successHolder[0]);
+        assertEquals(1, callback.getCallCount());
+        assertFalse(callback.isSuccess());
         assertEquals("com.tealium.FailedConnectionException: Could not get response from server: "
                         + "java.net.SocketTimeoutException: Read timed out",
-                errorHolder[0]);
+                callback.getError());
         // bounded by the 200ms read timeout, well short of the server's 1000ms headers delay
         assertTrue("dispatch took " + elapsedMs + "ms, expected it to be bounded by the read timeout",
                 elapsedMs < 600);
@@ -142,21 +161,15 @@ public class CollectDispatcherTests {
         CollectDispatcher collect = new CollectDispatcher("http://localhost:" + closedPort + "/event",
                 TestLibraryContext.newInstance(), 3000);
 
-        final CountDownLatch barrier = new CountDownLatch(1);
-        final String[] errorHolder = new String[1];
+        RecordingDispatchCallback callback = new RecordingDispatchCallback();
 
-        DispatchCallback callBack = (success, info, error) -> {
-            assertFalse(success);
-            errorHolder[0] = error;
-            barrier.countDown();
-        };
+        collect.dispatch(new Udo(), callback);
 
-        collect.dispatch(new Udo(), callBack);
-
-        assertTrue(barrier.await(5, TimeUnit.SECONDS));
+        assertEquals(1, callback.getCallCount());
+        assertFalse(callback.isSuccess());
         assertEquals("com.tealium.FailedConnectionException: Could not open connection with server: "
                         + "java.net.ConnectException: Connection refused",
-                errorHolder[0]);
+                callback.getError());
     }
 
     // LOGGING TESTS
