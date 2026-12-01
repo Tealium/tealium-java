@@ -21,6 +21,12 @@ dependencies {
     mockitoAgent("org.mockito:mockito-core:5.24.0") { isTransitive = false }
 }
 
+// Publish sources and Javadoc jars next to the main jar, so IDEs can show the SDK's docs and sources.
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.release = 8
     options.encoding = "UTF-8"

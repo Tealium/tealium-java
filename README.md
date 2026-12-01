@@ -108,6 +108,7 @@ or as environment variables of the same name (a Gradle property takes precedence
     - jackson-jr upgraded to 2.22.4, which fixes the jackson-core 2.9.0 advisories.
     - Deprecated: `Builder.setCollectDispatcher` and `Builder.setPersistentData`, which take package-private types, and the three `track` overloads that take a `Map` (use the `Udo` overloads).
     - Build moved from Maven to Gradle. The published artifact (`com.tealium:java`) and its repository are unchanged.
+    - Sources and Javadoc jars are now published, so IDEs show the SDK's documentation.
 - 1.4.0 JDK 9+ Support
     - Removed unnecessary reference to `javax.xml.ws.http.HTTPException` to support newer JDKs without additional dependencies.
 - 1.3.2 Persistent Data Deletion
