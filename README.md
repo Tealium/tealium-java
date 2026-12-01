@@ -24,7 +24,7 @@ AudienceStream™ allows you to create a unified view of your customers, correla
 
 ### Sending is synchronous, with no retry
 
-`track` sends the event on the calling thread and returns once the request finishes or fails. The result is passed to the `DispatchCallback` before `track` returns. The SDK doesn't queue events or retry them. If a send fails, the event is lost unless your code retries it.
+`track` sends the event on the calling thread and returns once the request finishes or fails. The result is passed to the `DispatchCallback` before `track` returns. The SDK doesn't queue events or retry them. A failed send isn't always an undelivered one: if the read timeout expires after the request was sent, Collect may already have accepted the event, so retrying it can create a duplicate.
 
 ### Timeouts
 
@@ -36,7 +36,7 @@ Tealium tealium = new Tealium.Builder("account", "profile")
         .build();
 ```
 
-- `setTimeout` sets the **read timeout**, which is 5000 ms by default. It limits how long each read waits for data, not the whole request. When a response is slower than that, the send fails with `Could not get response from server` and the event is lost unless you retry it.
+- `setTimeout` sets the **read timeout**, which is 5000 ms by default. It limits how long each read waits for data, not the whole request. If the response status and headers don't arrive within it, the send fails with `Could not get response from server`, and the event may or may not have been received. A timeout while reading the response body doesn't change the result.
 - High-volume senders, and callers who see `Could not get response from server` under load, should raise it, for example to `setTimeout(30000)`. Keep it under 60 s.
 - A longer timeout holds the calling thread for longer, so plan for more parallel workers.
 - `setConnectTimeout` sets the **connect timeout**, which is unset by default. When it's unset, the JVM's `-Dsun.net.client.defaultConnectTimeout` system property applies, and without that property the operating system's limit applies (often more than a minute). We recommend setting it, for example to `setConnectTimeout(10000)`.
