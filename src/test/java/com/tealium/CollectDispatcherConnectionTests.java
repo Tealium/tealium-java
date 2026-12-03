@@ -220,8 +220,7 @@ public class CollectDispatcherConnectionTests {
 
         assertFalse(result.isSuccess());
         assertFailedRequest(result);
-        assertTrue(result.getError(), result.getError().contains("; body: "));
-        assertTrue(result.getError(), result.getError().contains("x"));
+        assertTrue(result.getError(), result.getError().matches(".*; body: x+…?"));
         assertNotEquals(takeRequest().getConnectionIndex(), takeRequest().getConnectionIndex());
     }
 
