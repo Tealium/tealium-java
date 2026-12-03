@@ -20,6 +20,36 @@ AudienceStream™ allows you to create a unified view of your customers, correla
 * Check out the [Getting Started](https://docs.tealium.com/platforms/java/install/) guide for a step by step walkthrough of adding Tealium to an existing project.  
 * There are many other useful articles at the [Tealium Learning Community](https://community.tealiumiq.com).
 
+## Usage notes
+
+### Sending is synchronous, with no retry
+
+`track` sends the event on the calling thread and returns once the request finishes or fails. The result is passed to the `DispatchCallback` before `track` returns. The SDK doesn't queue events or retry them. A failed send isn't always an undelivered one: if the read timeout expires after the request was sent, Collect may already have accepted the event, so retrying it can create a duplicate.
+
+### Timeouts
+
+```java
+Tealium tealium = new Tealium.Builder("account", "profile")
+        .setEnvironment("prod")
+        .setTimeout(30000)          // read timeout, in milliseconds
+        .setConnectTimeout(10000)   // connect timeout, in milliseconds
+        .build();
+```
+
+- `setTimeout` sets the **read timeout**, which is 5000 ms by default. It limits how long each read waits for data, not the whole request. If the response status and headers don't arrive within it, the send fails with `Could not get response from server`, and the event may or may not have been received. A timeout while reading the response body doesn't change the result.
+- High-volume senders, and callers who see `Could not get response from server` under load, should raise it, for example to `setTimeout(30000)`. Keep it under 60 s.
+- A longer timeout holds the calling thread for longer, so plan for more parallel workers.
+- `setConnectTimeout` sets the **connect timeout**, which is unset by default. When it's unset, the JVM's `-Dsun.net.client.defaultConnectTimeout` system property applies, and without that property the operating system's limit applies (often more than a minute). We recommend setting it, for example to `setConnectTimeout(10000)`.
+- Both setters throw `IllegalArgumentException` for values of zero or less.
+
+### Visitor ID
+
+The SDK doesn't generate a visitor ID. Set `tealium_visitor_id` on every event.
+
+### Thread safety
+
+The SDK isn't thread-safe. Don't share a `Tealium` instance between threads without synchronizing access to it.
+
 ## Contact Us
 
 * If you have **code questions** or have experienced **errors** please post an issue in the [issues page](../../issues)
@@ -28,7 +58,7 @@ AudienceStream™ allows you to create a unified view of your customers, correla
 
 ## Building from source
 
-Building requires JDK 17+; the library itself is compiled to Java 8 bytecode. Tests currently require network access (they make real HTTP calls to `collect.tealiumiq.com`).
+Building requires JDK 17+; the library itself is compiled to Java 8 bytecode. Tests run against a local mock server and don't need network access.
 
 ```bash
 ./gradlew build                     # build jar and run tests
@@ -61,6 +91,24 @@ or as environment variables of the same name (a Gradle property takes precedence
 
 ## Change Log
 
+- 1.5.0 Connection handling, Java 8 minimum and config keys
+    - Upgrade notes (changes that can affect existing callers):
+        - Java 8 is now the minimum. Java 7 is no longer supported.
+        - `setTimeout` and the new `setConnectTimeout` throw `IllegalArgumentException` for values of zero or less.
+        - Any 2xx response now counts as success, unless it has an `x-error` header.
+        - The error string passed to `DispatchCallback.dispatchComplete` has a new format:
+            - HTTP errors: `com.tealium.FailedRequestException: Response code 500; x-error: <x-error header>; body: <first 256 characters of the body>`. The `x-error` and `body` parts appear only when the response has them.
+            - Connection errors now include the cause, for example `com.tealium.FailedConnectionException: Could not get response from server: java.net.SocketTimeoutException: Read timed out`.
+        - `tealium_account`, `tealium_profile`, `tealium_environment`, `tealium_datasource`, `tealium_library_name` and `tealium_library_version` now come from the `Builder` on every track, instead of from values saved by an earlier run. `tealium_environment` and `tealium_datasource` are left out when they aren't configured. Values saved under these names with `addPersistentData` are overwritten at track time, though event data passed to `track` still overrides them. The saved file isn't changed.
+    - New `Builder.setConnectTimeout`, unset by default. See [Timeouts](#timeouts).
+    - The `setTimeout` read timeout still defaults to 5000 ms. Its Javadoc now explains that it applies to each read, not the whole request.
+    - Connections are reused across sends instead of being closed after each one, and connections are no longer left open after HTTP errors.
+    - A POST is never sent twice: the SDK doesn't follow redirects or replay the request body.
+    - `tealium_library_version` now reports the real version (1.4.0 sent `1.3.2`).
+    - jackson-jr upgraded to 2.22.4, which fixes the jackson-core 2.9.0 advisories.
+    - Deprecated: `Builder.setCollectDispatcher` and `Builder.setPersistentData`, which take package-private types, and the three `track` overloads that take a `Map` (use the `Udo` overloads).
+    - Build moved from Maven to Gradle. The published artifact (`com.tealium:java`) and its repository are unchanged.
+    - Sources and Javadoc jars are now published, so IDEs show the SDK's documentation.
 - 1.4.0 JDK 9+ Support
     - Removed unnecessary reference to `javax.xml.ws.http.HTTPException` to support newer JDKs without additional dependencies.
 - 1.3.2 Persistent Data Deletion
@@ -112,4 +160,4 @@ Use of this software is subject to the terms and conditions of the license agree
 
 
 ---
-Copyright (C) 2012-2024, Tealium Inc.
+Copyright (C) 2012-2026, Tealium Inc.
